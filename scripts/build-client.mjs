@@ -40,7 +40,7 @@ async function listCompiled() {
 }
 
 const compiledFiles = await listCompiled()
-const clientCss = await readFile(stylesheetPath, 'utf8')
+const clientCss = (await readFile(stylesheetPath, 'utf8')).replace(/\r\n?/gu, '\n')
 
 const lines = []
 let outputLine = 0

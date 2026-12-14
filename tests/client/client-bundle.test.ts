@@ -38,5 +38,6 @@ describe('client module metadata', () => {
       .join('\n')
     expect(css).toContain('.sss-section')
     expect(css).toContain('.sss-select-trigger')
+    expect(css).not.toContain('\r')
   })
 })
