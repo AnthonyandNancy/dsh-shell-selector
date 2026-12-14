@@ -19,7 +19,7 @@
  *
  * @module dsh-shell-selector/client/dsh-select
  */
-import { type ReactNode } from 'react';
+import { type ReactElement, type ReactNode } from 'react';
 export interface DshSelectOption<T extends string> {
     value: T;
     label: ReactNode;
@@ -34,5 +34,5 @@ export interface DshSelectProps<T extends string> {
     ariaLabel?: string;
     className?: string;
 }
-export declare function DshSelect<T extends string>({ value, options, onChange, disabled, ariaLabel, className, }: DshSelectProps<T>): JSX.Element;
+export declare function DshSelect<T extends string>({ value, options, onChange, disabled, ariaLabel, className, }: DshSelectProps<T>): ReactElement;
 //# sourceMappingURL=DshSelect.d.ts.map

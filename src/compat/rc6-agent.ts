@@ -9,8 +9,8 @@
  * with the empirical observation that justifies it. When a DSH release changes
  * an interface, this file is the only one that moves.
  *
- * Verified against `@deepseek-ai/dsh-app-boot@0.2.2-rc.1` in the installed
- * tree, with 0.1.7-rc.1 behaviour kept where the two agree.
+ * Verified against `@deepseek-ai/dsh-app-boot@0.3.0-rc.1` in the installed
+ * tree, with the 0.2.2-rc.1 behaviour kept as a legacy fallback.
  *
  * ## The 0.2.2-rc.1 prompt-assembly change
  *
@@ -100,14 +100,14 @@ export interface Rc6ToolPlugin {
   apply(ctx: Context, config?: unknown): unknown
 }
 
-/** One tool as the registry stores it (`tools.view().visible` values). */
+/** One tool as the legacy registry stores it (`tools.view().visible` values). */
 export interface Rc6ToolDefinition {
   name: string
   description: string
   parameters: unknown
 }
 
-/** The result of `tools.view(scope)`. */
+/** The result of the legacy `tools.view(scope)`. */
 export interface Rc6ToolView {
   /** Tools this scope resolves, after every layer's restrictions. */
   visible: Map<string, Rc6ToolDefinition>
@@ -119,21 +119,18 @@ export interface Rc6ToolView {
   restrictableNames: Set<string>
 }
 
-/**
- * The `ctx.tools` service, narrowed to what this plugin uses.
- *
- * `restrict()` is scope-only: it throws when called on an unscoped context, and
- * it refuses names outside `view(scope).restrictableNames` — notably a tool the
- * SAME scope registered is NOT restrictable by that scope. Both behaviours are
- * load-bearing for the adaptation algorithm.
- *
- * `modeFor()` was REMOVED in 0.2.2-rc.1 (the native/PTC split became a
- * per-agent tool-executor plugin). Nothing in the current surface replaces it
- * with the same meaning, so the optional member stays declared for two reasons:
- * code that must ask "is this a native tool wire?" reads it when present, and
- * its absence is itself the 0.2.2 answer — the executor provider decides.
- */
-export interface Rc6ToolsService {
+/** The public DSH 0.3 tool registry surface used by this plugin. */
+export interface Dsh030ToolsService {
+  /** Resolve one root entry for a scope. */
+  get(name: string, scope?: unknown): { name: string } | undefined
+  /** List the selected root's entries for a scope. */
+  getAll(scope?: unknown): readonly { name: string }[]
+  /** Apply a scoped inherited-tool restriction. */
+  restrict(filter: { allow?: string[]; deny?: string[] }): () => void
+}
+
+/** The pre-0.3 registry surface retained for the 0.2 contract tests. */
+export interface LegacyRc6ToolsService {
   view(scope?: unknown): Rc6ToolView
   restrict(filter: { allow?: string[]; deny?: string[] }): () => void
   /** Model-facing schemas after scoped shadowing and restrictions. */
@@ -143,6 +140,9 @@ export interface Rc6ToolsService {
   /** Removed in 0.2.2-rc.1; present on 0.1.7-rc.1 and earlier. */
   modeFor?(scope?: unknown): string
 }
+
+/** Tool registry shapes accepted across the supported DSH releases. */
+export type Rc6ToolsService = Dsh030ToolsService | LegacyRc6ToolsService
 
 /** A prompt section as the host accepts it. */
 export interface Rc6PromptSection {
@@ -208,9 +208,13 @@ export function agentScope(agent: Rc6Agent): unknown {
 export function toolsOf(ctx: Context): Rc6ToolsService | undefined {
   const service = (ctx as Context & { tools?: unknown }).tools
   if (service === null || typeof service !== 'object') return undefined
-  const candidate = service as Partial<Rc6ToolsService>
-  if (typeof candidate.view !== 'function' || typeof candidate.restrict !== 'function') return undefined
-  return service as Rc6ToolsService
+  const candidate = service as Partial<Dsh030ToolsService & LegacyRc6ToolsService>
+  if (typeof candidate.restrict !== 'function') return undefined
+  if (typeof candidate.get === 'function' && typeof candidate.getAll === 'function') {
+    return service as Dsh030ToolsService
+  }
+  if (typeof candidate.view === 'function') return service as LegacyRc6ToolsService
+  return undefined
 }
 
 /** Read `ctx.systemPrompt`, or `undefined` when no prompt service is composed. */
@@ -224,11 +228,23 @@ export function systemPromptOf(ctx: Context): Rc6SystemPromptService | undefined
 
 /** Whether a scope currently resolves a given tool name as visible. */
 export function isToolVisible(tools: Rc6ToolsService, scope: unknown, name: string): boolean {
+  if (isDsh030ToolsService(tools)) {
+    try {
+      return tools.get(name, scope) !== undefined
+    } catch (error) {
+      if (!isRegistryReadError(error)) throw error
+      return false
+    }
+  }
   return tools.view(scope).visible.has(name)
 }
 
 /** Whether `restrict()` would accept a name for this scope. */
 export function isToolRestrictable(tools: Rc6ToolsService, scope: unknown, name: string): boolean {
+  if (isDsh030ToolsService(tools)) {
+    // DSH 0.3 accepts arbitrary deny names, but reserves the PTC program entry.
+    return name !== 'run_code'
+  }
   return tools.view(scope).restrictableNames.has(name)
 }
 
@@ -236,7 +252,21 @@ export function isToolRestrictable(tools: Rc6ToolsService, scope: unknown, name:
  * The tool names one scope resolves — the "catalog" the Agent Router reads.
  */
 export function visibleToolNames(tools: Rc6ToolsService, scope: unknown): Set<string> {
+  if (isDsh030ToolsService(tools)) {
+    try {
+      return new Set(tools.getAll(scope).map((definition) => definition.name))
+    } catch (error) {
+      if (!isRegistryReadError(error)) throw error
+      return new Set()
+    }
+  }
   return new Set(tools.view(scope).visible.keys())
+}
+
+/** Recognize documented failures structurally, without importing another host copy. */
+function isRegistryReadError(error: unknown): boolean {
+  return error instanceof Error &&
+    (error.name === 'ToolRegistryUnavailableError' || error.name === 'ToolCompositionError')
 }
 
 /**
@@ -253,6 +283,7 @@ export function modelFacingTools(
   tools: Rc6ToolsService,
   scope: unknown,
 ): Rc6AssembledTool[] | undefined {
+  if (isDsh030ToolsService(tools)) return undefined
   if (typeof tools.definitions === 'function') {
     return tools.definitions(scope, undefined).map((definition) => ({
       name: definition.name,
@@ -277,16 +308,19 @@ export function modelFacingTools(
 }
 
 /**
- * Whether the scope's tool wire is the native one.
- *
- * 0.2.2-rc.1 removed `tools.modeFor()`; the native/PTC decision became a
- * per-agent tool-executor plugin (`tools.setExecutor`). When the probe is gone
- * this reports `true`, which is the conservative answer: appending the target
- * schema to a native wire is a no-op when it is already there, and the registry
- * is authoritative anyway — the reconcile step no longer rewrites `tools`.
+ * Whether the legacy scope's tool wire carries direct tool schemas.
+ * DSH 0.3 always keeps schema reconciliation provider-owned; this helper must
+ * never authorize the old assembly rewrite on the public get/getAll surface.
  */
 export function isNativeToolWire(tools: Rc6ToolsService, scope: unknown): boolean {
+  if (isDsh030ToolsService(tools)) return false
   return (tools.modeFor?.(scope) ?? 'native') === 'native'
+}
+
+/** Narrow a registry to the DSH 0.3 public root surface. */
+export function isDsh030ToolsService(tools: Rc6ToolsService): tools is Dsh030ToolsService {
+  return typeof (tools as Partial<Dsh030ToolsService>).get === 'function' &&
+    typeof (tools as Partial<Dsh030ToolsService>).getAll === 'function'
 }
 
 /** A Cordis fiber, as `ctx.plugin()` returns it. */

@@ -159,7 +159,7 @@ activation — i.e. during boot. They:
 
 - read the `shell-selector` configuration: first the profile patch row
   (`ctx.baseUrl` resolves the profile directory that holds `cordis.patch.yml`,
-  the document DSH 0.1.7-rc.1 persists user settings in), then the retired
+  the document DSH 0.3.0-rc.1 persists user settings in), then the retired
   `$DSH_HOME/settings.yaml` (JSON parse attempt, then a flat section parse) as
   a fallback,
 - probe the machine for real Bash/PowerShell availability (including Git for
@@ -178,14 +178,15 @@ replace only the keys they list).
 
 Owned by `src/agent-shell.ts` (the algorithm) and `src/agent/install.ts` (the
 lifecycle wiring). All DSH-internal structural knowledge is isolated in
-`src/compat/rc6-agent.ts`; every assumption there was verified against
-0.1.0-rc.6 and re-verified unchanged against 0.1.7-rc.1.
+`src/compat/rc6-agent.ts`; the current surface is verified against
+0.3.0-rc.1 (`get`, `getAll`, `restrict`), with the pre-0.3 `view` adapter kept
+only for the 0.2 regression baseline.
 
 #### The algorithm
 
 On `agent/created` the agent has already joined its preset's standing scope, so
-`tools.view(agent)` reflects the preset's actual composition — without inspecting
-any name. Then, in this exact order:
+the scoped `tools.get(name, agent)` reads reflect the preset's actual
+composition — without inspecting any preset name. Then, in this exact order:
 
 | Step | Action | Why the order matters |
 |---|---|---|
@@ -211,8 +212,8 @@ symptom of this plugin's bug, not a router bug.
 
 #### Official tools only
 
-The target is always the official rc.6 plugin, imported by bare specifier so it
-resolves from the **host** runtime:
+The target is always the official DSH shell-tool plugin, imported by bare
+specifier so it resolves from the **host** runtime:
 
 - `@deepseek-ai/dsh-tool-bash`
 - `@deepseek-ai/dsh-tool-pwsh`
@@ -230,7 +231,7 @@ the host executor spawns.
 
 Everything is registered through `agent.ctx`, never the root context: the mount,
 the restriction and the prompt shadow all live in the agent's own layer and are
-disposed with the agent. Verified in rc.6: an agent-scope registration is
+disposed with the agent. Verified in 0.3: an agent-scope registration is
 invisible to the global layer and to sibling agents, so two agents adapt
 independently with no duplicate registration.
 
@@ -239,18 +240,17 @@ independently with no duplicate registration.
 In DSH the tool schema and the system prompt are **two independent composition
 inputs**. Hiding the `pwsh` tool does not remove `tool:pwsh` guidance. The
 adaptation therefore shadows the opposite section by **identity** — an empty
-same-named section on the agent scope, which rc.6 drops when rendering. The
+same-named section on the agent scope, which DSH 0.3 drops when rendering. The
 plugin never rewrites prompt prose with string or regex replacement.
 
 #### The prompt-assembly barrier
 
 Two host facts require an enforcement point beyond `agent/created`:
 
-- on DSH 0.1.7-rc.1 and earlier `agent/created` is dispatched with a
-  fire-and-forget `emit`, so a rejected async listener is only logged — it
-  cannot fail agent creation. On 0.2.2-rc.1 it is dispatched through
-  `ctx.serial(...)` and **is** awaited, so a throwing listener would fail agent
-  creation; the listener therefore never throws (see below);
+- DSH 0.3 dispatches `agent/created` through `ctx.serial(...)` and **awaits**
+  every listener, so a throwing listener would fail agent creation; the
+  listener therefore never throws (see below). Older fire-and-forget hosts keep
+  the same non-throwing wrapper;
 - mounting a tool plugin is asynchronous (`ctx.plugin()` activates one microtask
   later), so the adaptation cannot complete synchronously in that listener.
 
@@ -265,7 +265,8 @@ the prompt together. The barrier:
 
 ##### Who owns the tool schema
 
-This is the one place where 0.2.2-rc.1 changed the contract.
+This is the provider-owned schema boundary that 0.2.2-rc.1 introduced and
+0.3.0-rc.1 retains.
 
 Up to 0.1.7-rc.1, `assemble()` built `{ sections, tools, variables }` and handed
 that object to the waterfall, so a listener could rewrite the model-facing
@@ -286,27 +287,29 @@ A listener therefore receives an assembly with **no `tools` key**. The old
 the barrier and so failing the model step of every agent whose preset granted a
 shell.
 
-The schema no longer needs rewriting at all: the provider re-derives
-`definitions(scope, toolSet)` from the live registry on every assembly, so the
+The schema no longer needs rewriting at all: the 0.3 tool provider re-derives
+the model-facing schemas from `getAll(scope)` on every assembly, so the
 adaptation's `tools.restrict()` — applied before this listener runs — is what
 removes the opposite tool from what the model is offered. `reconcileAssembly()`
 consequently drops the guidance section and leaves `tools` **absent**, keeping
 the host's own object authoritative. When a host *does* supply `tools` (0.1.7
 and earlier) the previous correction still runs, so that line keeps working.
 
-`tools.modeFor()` was removed in 0.2.2-rc.1 along with that split; the native/PTC
-decision became a per-agent executor plugin (`tools.setExecutor` /
-`selectExecutor`). `isNativeToolWire()` treats a missing probe as native, which
-is the conservative answer — the append branch is unreachable on 0.2.2 anyway.
+DSH 0.3 exposes `get`/`getAll`/`restrict`; the old `view`, `definitions`,
+`schemas`, and `modeFor` members are not required. Native roots list their
+scoped entries, while a PTC root lists only the `run_code` program entry. The
+selector must never treat that entry as a shell or fabricate `assembly.tools`.
 ##### What the plugin adapts to
 
 `activeKind` is the shell the host **composed**, not the shell the configuration
 **predicted**. They agree on a healthy install and diverge when this plugin's
 bundle patch never loaded — a profile dependency absent from
 `dsh.profile.bundles` leaves both executor rows on the shipped platform rule.
-`src/compat/executor-probe.ts` reads `ctx.shell` (the service is single-provider,
-so its `SandboxBashExecutor` / `SandboxPwshExecutor` / `PwshLocalExecutor`
-identity is the fact), and `apply()` warns once when the two disagree.
+`src/compat/executor-probe.ts` reads `ctx.shell` (the service is single-provider).
+It prefers 0.3 `ShellExecutor.program.dialect` / `.executable`, then falls back
+to the legacy `SandboxBashExecutor` / `SandboxPwshExecutor` / `PwshLocalExecutor`
+identity and `pwshPath`. `apply()` warns once when prediction and composition
+disagree.
 
 Because the executor rows activate after this plugin, `ctx.shell` is observed
 through `ctx.inject(['shell'], …)`. The first observation upgrades the boot
@@ -336,13 +339,17 @@ scope before any agent scope exists, this agent-scope barrier always runs nested
 **inside** it. The corrected prompt is therefore what the preset's
 `await next()` observes, which is what fixes the router at the source.
 
-In Code Mode the wire surface carries `run_code` and the shells live in the SDK
-catalog, so the barrier does not append a shell to the wire schema; the SDK-facing
-catalog still follows the selector because it derives from the same tool view.
+In PTC / Code Mode the public `getAll(scope)` surface carries only the
+`run_code` program entry; shell/tool bindings are rendered privately by the PTC
+executor and have no public query API. The selector therefore treats PTC shell
+bindings as opaque, returns `noop-no-capability` (without mounting,
+restricting, or shadowing), does not infer capability from `run_code`, and does
+not mutate provider-owned schemas. Dialect enforcement is available only when a
+Native root exposes named `bash` / `pwsh` entries.
 
 ### 3. Configuration row
 
-DSH 0.1.7-rc.1 does not let a plugin register a settings namespace; it
+DSH 0.3 does not let a plugin register a settings namespace; it
 projects each plugin entry's Config into the settings surface instead. Shell
 Selector therefore declares `Config` in `src/settings.ts`, and its
 configuration lives on the `shell-selector` profile row — the same row the
@@ -370,8 +377,10 @@ passes a plain value through unchanged.
 
 `apply(ctx, config)` reads the Loader-resolved row through that projection, and
 the boot facts it derives (decision, active shell, UI snapshot) are frozen on
-the first apply of the process: a save re-enters the function but must not
-redefine what this process booted with.
+the first apply of the process. DSH 0.3 volatile-only writes mutate the
+Loader-owned references without re-entering `apply()`, so the Web getter reads
+`configFromEntry(rawConfig)` on every request while `configuredAtBoot` remains
+the immutable boot fact.
 
 ## Git Bash on Windows
 
@@ -409,10 +418,11 @@ carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and a
 restrictive CSP; request bodies are capped.
 
 The client is a normal DSH Web plugin: `dsh.client.inject` lists the runtime
-dependencies, `apply(ctx)` installs styles (document-injected stylesheet with
-`data-plugin-css`, DSH design tokens only — no third-party UI library),
-registers the `shell-selector` locale dictionary, and registers the settings
-section — still the `settings.section` slot DSH 0.1.7-rc.1 renders:
+dependencies, and the bundle's `meta().stylesheets` exposes
+`src/client/styles.css` to the renderer. With style isolation enabled the
+renderer wraps that CSS in `@scope([data-plugin="dsh-shell-selector"])`; the
+plugin no longer injects a global `<style>`. `apply(ctx)` registers the
+`shell-selector` locale dictionary and the `settings.section` slot:
 
 ```ts
 ctx.slots.inject('settings.section', () => ctx.slots.register({
@@ -434,8 +444,13 @@ explicit mode, the fixed restart hint and capability hint under the selector,
 the currently-active / after-restart status blocks, warnings, detected
 interpreters, and Re-detect + Save actions. Client is bundled by
 `scripts/build-client.mjs` into the `window.__ModuleLoader__.load({id,
-factory(require)})` format with a private module table; package imports stay on
-the runtime `require`.
+factory(require), meta()})` format with a private module table; package imports
+stay on the runtime `require`, and CSS is owned by the renderer.
+
+Menu content is portalled directly to `document.body`, outside the plugin's
+scoped subtree. Its plugin-owned row layout, typography, and truncation are
+therefore inline styles on the rendered row; only trigger and settings-page
+chrome depend on scoped CSS.
 
 ## Detection
 
@@ -480,7 +495,12 @@ only re-scans — it never touches the runtime stack.**
   asserts byte-for-byte agreement with the resolver mirror across the full
   configuration × availability matrix.
 - `client/DshSelect.test.tsx` / `client/ShellSelectorPage.test.tsx` — DSH
-  native Select behavior and Settings page layout in jsdom.
+  native Select behavior and Settings page layout in jsdom against the real 0.3
+  primitives source and React 19.
+- `client/client-bundle.test.ts` — the emitted module registration exposes
+  renderer-owned stylesheet metadata.
+- `dsh-0.3.0-contract.test.ts` — scoped registry, PTC exclusion, transaction
+  ordering/rollback, and provider-owned prompt assembly.
 - `scripts/lint.mjs` — verifies the committed `cordis.patch.yml` equals a
   fresh render, and that the host code never evals/spawns user input or
   replaces `ctx.shell`.
@@ -497,13 +517,14 @@ src/detector.ts         availability + version probing (Git Bash aware)
 src/runtime-snapshot.ts immutable active-shell snapshot
 src/agent-shell.ts      the adaptation algorithm (capability→ensure→verify→hide→shadow→verify)
 src/agent/install.ts    lifecycle wiring + the prompt-assembly barrier
-src/compat/rc6-agent.ts the ONLY module that speaks to DSH tool/prompt/agent internals
+src/compat/rc6-agent.ts the seam that speaks to DSH tool/prompt/agent internals
 src/compat/settings-surface.ts the ONLY module that speaks to the ctx.settings surface
+src/compat/executor-probe.ts the seam that reads ShellExecutor metadata/fallback identity
 src/web.ts              state/action endpoints, detection cache
 src/types.ts            shared host types
 src/client/*            Web plugin: locale, controller, DshSelect, page, entry
 cordis.patch.yml        shipped bundle patch (rendered)
-scripts/*               clean-build, renderer, client bundler, lint
+scripts/*               clean-build, renderer, client bundler + stylesheet metadata, lint
 tests/*                 unit + boot-expression + agent + client contract suites
 tests/helpers/*         the DSH-faithful fake agent host
 ```

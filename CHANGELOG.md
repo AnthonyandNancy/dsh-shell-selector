@@ -4,6 +4,33 @@ All notable changes to `dsh-shell-selector` are documented in this file.
 
 ## [0.2.4] — unreleased
 
+### DSH 0.3.0-rc.1 compatibility
+
+- DSH peers/devDependencies now target `0.3.0-rc.1`; Node floor is
+  `^24.22.3 || >=26.13.1`, Cordis/Schemastery are aligned to `~4.2.0` /
+  `~3.20.0`, and the client toolchain uses the host's React 19.3 line.
+- Agent tool adaptation uses the 0.3 scoped `get`/`getAll`/`restrict` registry.
+  Native roots expose shell entries; PTC roots expose only `run_code` and are
+  never mistaken for shell capability. PTC SDK shell bindings have no public
+  query API, so that path is explicitly `noop-no-capability`. The old `view`
+  adapter remains only for the 0.2 regression baseline.
+- Prompt tool schemas remain provider-owned: the 0.3 reconciliation path only
+  shadows the opposite prompt section and never filters or fabricates
+  `assembly.tools`.
+- Executor probing prefers `ShellExecutor.program.dialect` / `.executable` and
+  falls back to legacy class names and `pwshPath`.
+- Volatile-only settings updates are visible on the next state GET without
+  re-running `apply()`, while the process boot snapshot remains frozen.
+- Client imports use the official `@deepseek-ai/dsh-client-ui-primitives/client`
+  entry and React 19 types. CSS moved into `meta().stylesheets`, so DSH 0.3
+  style isolation can scope it through the renderer; Menu now owns arrow-key
+  navigation to avoid duplicate DshSelect stepping.
+- Portalled Menu rows keep plugin-owned layout inline because their BODY portal
+  sits outside the renderer's package scope.
+- Verified with an isolated `dsh@0.3.0-rc.1` tarball profile for Bash,
+  PowerShell 7, and Windows PowerShell, plus a style-isolated Web profile with
+  scoped plugin CSS and a BODY-portalled Menu.
+
 Fixes the two failures a real DSH 0.2.2-rc.1 install produced after installing
 this plugin from a checkout:
 

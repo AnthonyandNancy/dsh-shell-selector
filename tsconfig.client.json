@@ -3,6 +3,10 @@
     "target": "es2022",
     "module": "commonjs",
     "moduleResolution": "node",
+    "baseUrl": ".",
+    "paths": {
+      "@deepseek-ai/dsh-client-ui-primitives/client": ["./node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/types/client/index.d.ts"]
+    },
     "ignoreDeprecations": "6.0",
     "jsx": "react-jsx",
     "rootDir": "src/client",

@@ -124,38 +124,21 @@ describe('DshSelect menu placement', () => {
     // Rendered into document.body, not inside the component's own subtree.
     expect(container.contains(menu)).toBe(false)
     expect(document.body.contains(menu)).toBe(true)
-    // Positioned from the measured anchor rect (the fixed layer's coordinates
-    // are written inline; `position: fixed` itself comes from the portal class).
-    expect(menu.style.left).not.toBe('')
-    expect(menu.style.top).not.toBe('')
+    // DSH 0.3 uses CSS anchor positioning rather than measured inline left/top.
+    expect(menu.dataset.anchorSide).toBe('bottom')
+    expect(menu.dataset.anchorAlign).toBe('end')
+    expect(menu.getAttribute('style') ?? '').toContain('position-anchor')
   })
 
-  it('end-aligns the list so a wide menu grows leftwards, not past the trigger', async () => {
+  it('declares end alignment for the 0.3 anchor-positioned portal', async () => {
     const user = userEvent.setup()
     const { getByRole } = setup()
     const trigger = getByRole('button', { name: /Shell/ })
-    // jsdom reports zero rects, so pin the geometry the primitive measures: a
-    // trigger near the right edge of a narrow viewport.
-    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
-      left: 600,
-      right: 760,
-      top: 100,
-      bottom: 136,
-      width: 160,
-      height: 36,
-      x: 600,
-      y: 100,
-      toJSON: () => ({}),
-    } as DOMRect)
 
     await user.click(trigger)
     const menu = getByRole('menu')
-    // `align="end"` places the list's right edge at the trigger's right edge,
-    // so `left` is never to the right of the trigger's left edge for a list at
-    // least as wide as the trigger.
-    const left = Number.parseFloat(menu.style.left)
-    expect(Number.isNaN(left)).toBe(false)
-    expect(left).toBeLessThanOrEqual(760)
+    // The primitive maps `align="end"` to its anchor-position metadata.
+    expect(menu.dataset.anchorAlign).toBe('end')
   })
 
   it('bounds each row so a long path cannot widen the list without limit', async () => {
@@ -165,9 +148,15 @@ describe('DshSelect menu placement', () => {
     const row = getByRole('menuitem', { name: /Windows PowerShell/ })
     const label = row.querySelector('.sss-menu-item')
     expect(label).not.toBeNull()
-    // The width cap and the description clamp live in the injected stylesheet;
-    // this pins the hooks they attach to.
+    // The width cap and description clamp are inline on the portalled row; this
+    // pins both the content hooks and the isolated layout assertions below.
     expect(row.querySelector('.sss-menu-item-desc')).not.toBeNull()
+    // The menu is portalled outside the plugin's scoped DOM subtree, so these
+    // plugin-owned styles must be inline rather than dependent on @scope.
+    expect((label as HTMLElement).style.maxWidth).toBe('296px')
+    expect((label as HTMLElement).style.display).toBe('grid')
+    expect((label?.firstElementChild as HTMLElement).style.whiteSpace).toBe('nowrap')
+    expect((row.querySelector('.sss-menu-item-desc') as HTMLElement).style.webkitLineClamp).toBe('2')
   })
 })
 

@@ -32,6 +32,9 @@ import type { ShellId } from '../resolver.js';
 /**
  * Executor class name → the shell it provides.
  *
+ * DSH 0.3 exposes `ShellExecutor.program`, so that metadata is preferred.
+ * The class names remain a defensive fallback for older hosts and test doubles:
+ *
  * Verified against the installed `@deepseek-ai/dsh@0.2.2-rc.1` tree:
  * `var LocalBashExecutor = class LocalBashExecutor extends ShellExecutor`,
  * `var SandboxBashExecutor = class SandboxBashExecutor extends LocalBashExecutor`

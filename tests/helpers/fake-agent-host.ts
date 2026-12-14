@@ -1,13 +1,13 @@
 /**
- * A fake rc.6 agent host for the adaptation tests.
+ * A scoped Agent host with an explicit DSH 0.3 Native/PTC registry mode.
  *
- * It reproduces the layer semantics observed empirically against the installed
- * `@deepseek-ai/dsh@0.1.0-rc.6` tree (see `probe/rc6-scope.mjs`):
+ * It reproduces the scoped layer semantics of DSH 0.3.0-rc.1, with the old
+ * view-based surface retained for the explicitly legacy regression suite:
  *
  *  - a scope sees INHERITED tools (from its preset's standing layer) plus the
  *    tools its OWN layer registered;
- *  - `restrict()` accepts only inherited names — a scope cannot restrict a tool
- *    it registered itself;
+ *  - restrictions intersect over inherited tools; own registrations stay
+ *    visible, and 0.3 accepts arbitrary deny names;
  *  - `ctx.plugin()` activates asynchronously, so the tool is not visible until
  *    the returned fiber resolves;
  *  - a same-named prompt section on the agent scope shadows the inherited one;
@@ -25,6 +25,12 @@ import type { Rc6PromptSection, Rc6ToolPlugin, ShellToolName } from '../../src/c
 export interface FakeHostOptions {
   /** Tools the preset's standing layer contributes. */
   inherited: string[]
+  /** Existing registrations on the Agent's own scope. */
+  own?: string[]
+  /** Omitted keeps the pre-0.3 surface for the legacy regression suite. */
+  registry?: 'legacy' | '0.3-native' | '0.3-ptc'
+  /** Documented root lookup failures. */
+  registryError?: 'unavailable' | 'composition'
   /** Fail the target plugin's activation (simulates a broken mount). */
   mountFails?: boolean
   /** Fail resolution of the official package. */
@@ -66,9 +72,10 @@ export interface FakeHost {
 
 export function fakeAgentHost(options: FakeHostOptions): FakeHost {
   const inherited = new Set(options.inherited)
-  const own = new Set<string>()
-  const denied = new Set<string>()
+  const own = new Set(options.own ?? [])
+  const included = new Map<string, { name: string; description: string; parameters: unknown }>()
   const activeRestrictions: string[][] = []
+  const filters: Array<{ allow?: string[]; deny?: string[] }> = []
   const activeShadows: Rc6PromptSection[] = []
 
   const host: FakeHost = {
@@ -76,8 +83,14 @@ export function fakeAgentHost(options: FakeHostOptions): FakeHost {
     loadToolPlugin: vi.fn(),
     visible: () => {
       const names = new Set<string>()
-      for (const name of inherited) if (!denied.has(name)) names.add(name)
+      for (const name of inherited) {
+        if (filters.every((filter) =>
+          (filter.allow === undefined || filter.allow.includes(name)) &&
+          !filter.deny?.includes(name),
+        )) names.add(name)
+      }
       for (const name of own) names.add(name)
+      for (const name of included.keys()) names.add(name)
       return names
     },
     globalVisible: () => new Set<string>(),
@@ -92,7 +105,8 @@ export function fakeAgentHost(options: FakeHostOptions): FakeHost {
     inspectedPresetNames: [],
     disposeAgent: () => {
       own.clear()
-      denied.clear()
+      included.clear()
+      filters.length = 0
       activeRestrictions.length = 0
       activeShadows.length = 0
     },
@@ -123,25 +137,59 @@ export function fakeAgentHost(options: FakeHostOptions): FakeHost {
     }
   }
 
-  const tools = {
+  const restrict = (filter: { allow?: string[]; deny?: string[] }) => {
+    if (options.registry !== undefined && options.registry !== 'legacy') {
+      if (filter.allow === undefined && filter.deny === undefined) throw new Error('empty restriction')
+      if ([...(filter.allow ?? []), ...(filter.deny ?? [])].includes('run_code')) throw new Error('reserved run_code')
+      if (filter.allow?.some((name) => !inherited.has(name))) throw new Error('unknown inherited allow name')
+    }
+    const names = filter.deny ?? []
+    host.restrictions.push(names)
+    activeRestrictions.push(names)
+    if (options.breakRestrict !== true) filters.push(filter)
+    host.order.push(`restrict:${names.join(',')}`)
+    snapshot()
+    return () => {
+      const filterIndex = filters.indexOf(filter)
+      if (filterIndex >= 0) filters.splice(filterIndex, 1)
+      const index = activeRestrictions.indexOf(names)
+      if (index >= 0) activeRestrictions.splice(index, 1)
+    }
+  }
+
+  const lookup = (scope: unknown): Array<ReturnType<typeof definitionOf>> => {
+    if (options.registryError !== undefined) {
+      const error = new Error(`root ${options.registryError}`)
+      error.name = options.registryError === 'unavailable' ? 'ToolRegistryUnavailableError' : 'ToolCompositionError'
+      throw error
+    }
+    if (options.registry === '0.3-ptc') return [definitionOf('run_code')]
+    if (scope !== host.agent) return []
+    return [...host.visible()].map((name) => included.get(name) ?? definitionOf(name))
+  }
+
+  const tools = options.registry === undefined || options.registry === 'legacy' ? {
     view,
-    restrict: (filter: { allow?: string[]; deny?: string[] }) => {
-      const names = filter.deny ?? []
-      host.restrictions.push(names)
-      activeRestrictions.push(names)
-      if (options.breakRestrict !== true) for (const name of names) denied.add(name)
-      host.order.push(`restrict:${names.join(',')}`)
-      snapshot()
-      return () => {
-        for (const name of names) denied.delete(name)
-        const index = activeRestrictions.indexOf(names)
-        if (index >= 0) activeRestrictions.splice(index, 1)
-      }
-    },
+    restrict,
     modeFor: () => 'native',
+  } : {
+    get: (name: string, scope?: unknown) => lookup(scope).find((entry) => entry.name === name),
+    getAll: (scope?: unknown) => lookup(scope),
+    restrict,
+    include: (registry: { getAll(): Array<ReturnType<typeof definitionOf>> }) => {
+      const entries = registry.getAll()
+      for (const entry of entries) {
+        if (own.has(entry.name) || included.has(entry.name)) throw new Error(`tool "${entry.name}" has several definitions`)
+      }
+      for (const entry of entries) included.set(entry.name, entry)
+      return () => { for (const entry of entries) included.delete(entry.name) }
+    },
   }
 
   const systemPrompt = {
+    ...(options.registry === undefined || options.registry === 'legacy' ? {} : {
+      getSectionOrder: (name: string) => name === 'TOOL_BASH' ? 1000 : 1010,
+    }),
     section: (section: Rc6PromptSection) => {
       host.shadowedSections.push(section)
       activeShadows.push(section)
@@ -164,6 +212,7 @@ export function fakeAgentHost(options: FakeHostOptions): FakeHost {
         await: async () => {
           await Promise.resolve()
           if (options.mountFails === true) throw new Error('boom: cannot register')
+          if (own.has(toolName) || included.has(toolName)) throw new Error(`tool "${toolName}" has several definitions`)
           own.add(toolName)
           host.mounted.push(toolName)
           host.mountedOnAgentScope.push(true)

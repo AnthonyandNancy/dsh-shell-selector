@@ -34,6 +34,9 @@ import type { ShellId } from '../resolver.js'
 /**
  * Executor class name → the shell it provides.
  *
+ * DSH 0.3 exposes `ShellExecutor.program`, so that metadata is preferred.
+ * The class names remain a defensive fallback for older hosts and test doubles:
+ *
  * Verified against the installed `@deepseek-ai/dsh@0.2.2-rc.1` tree:
  * `var LocalBashExecutor = class LocalBashExecutor extends ShellExecutor`,
  * `var SandboxBashExecutor = class SandboxBashExecutor extends LocalBashExecutor`
@@ -53,6 +56,36 @@ export const EXECUTOR_CLASS_KINDS: Readonly<Record<string, ShellId>> = {
 
 /** The Windows PowerShell 5.1 launcher, lower-cased for comparison. */
 const WINDOWS_POWERSHELL_BASENAME = 'powershell.exe'
+
+/**
+ * Read the 0.3 executor metadata without allowing a hostile getter to escape.
+ * An executable getter failure still leaves the dialect usable.
+ */
+function programOf(shell: object): { dialect: ShellId; executable?: string } | undefined {
+  let program: unknown
+  try {
+    program = (shell as { program?: unknown }).program
+  } catch {
+    return undefined
+  }
+  if (program === null || typeof program !== 'object') return undefined
+
+  let dialect: unknown
+  try {
+    dialect = (program as { dialect?: unknown }).dialect
+  } catch {
+    return undefined
+  }
+  if (dialect === 'bash') return { dialect: 'bash' }
+  if (dialect !== 'pwsh') return undefined
+
+  try {
+    const executable = (program as { executable?: unknown }).executable
+    return typeof executable === 'string' ? { dialect: 'pwsh', executable } : { dialect: 'pwsh' }
+  } catch {
+    return { dialect: 'pwsh' }
+  }
+}
 
 /**
  * Read the pwsh executable without ever throwing.
@@ -93,6 +126,13 @@ export function detectComposedShell(ctx: Context): ShellId | undefined {
   try {
     const shell = (ctx as Context & { shell?: unknown }).shell
     if (shell === null || typeof shell !== 'object') return undefined
+
+    const metadata = programOf(shell)
+    if (metadata?.dialect === 'bash') return 'bash'
+    if (metadata?.dialect === 'pwsh') {
+      return isWindowsPowerShell(metadata.executable) ? 'powershell' : 'pwsh'
+    }
+
     const name = (shell as { constructor?: { name?: unknown } }).constructor?.name
     if (typeof name !== 'string') return undefined
     // `EXECUTOR_CLASS_KINDS` is a plain object literal, so a bare index would

@@ -11,6 +11,13 @@
 | 安装 | `dsh plugin add github:AnthonyandNancy/dsh-shell-selector`——或发布产物 `dsh plugin add dsh-shell-selector-0.2.4.tgz` |
 | License | MIT |
 
+> **兼容性：** 已验证 **DSH 0.3.0-rc.1**、Node.js
+> `^24.22.3 || >=26.13.1`、Cordis 4.2，以及宿主提供的 React 19.3 client 线。
+> 在稳定版 DSH 0.3 完成测试前，不宣称支持 stable 0.3。
+>
+> PTC root 的公共工具注册表只暴露 `run_code` program entry，私有 SDK shell
+> bindings 不可查询；因此 Shell Selector 不会推断或改写 PTC shell 能力。
+
 > **重启要求** — 更改 Shell 解析器 **不会** 热替换当前进程。选择会立即保存，
 > 并在下次启动 DeepSeek Harness 时生效。设置页始终同时展示 **当前生效**
 > （本次进程）与 **重启后**（下次启动），并提示是否需要重启。
@@ -150,11 +157,16 @@ npm pack --dry-run
   重新生成的 `lib/`；一旦已提交产物与 `src/` 不再一致，CI 会失败。
   `prepack` 保留，供 `npm pack` 使用。
 - `scripts/build-client.mjs` 将浏览器客户端打包为 `lib/client.js`（DSH Web
-  模块加载器格式）。
+  模块加载器格式，并注册可由 renderer 隔离作用域的 stylesheet metadata）。
 - `tests/expressions.test.ts` 在构造的环境中执行启动表达式，并断言它们与
   `src/resolver.ts` 一致。
 - `tests/detector.test.ts` 覆盖 Git Bash 发现、WSL 拒绝、探针校验与去重。
-- `tests/client/*` 覆盖 DSH 原生 Select 与设置页布局。
+- `tests/client/*` 覆盖 DSH 原生 Select、React 19 类型、真实 0.3 primitives、
+  renderer stylesheet metadata 与设置页布局。
+
+`src/compat/rc6-agent.ts`、`src/compat/settings-surface.ts` 和
+`src/compat/executor-probe.ts` 隔离 DSH 宿主 ABI 假设；客户端 bundler 隔离
+Web 模块加载器与 stylesheet 注册契约。
 
 ## 安全说明
 

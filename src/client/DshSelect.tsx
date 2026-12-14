@@ -26,10 +26,41 @@ import {
   useId,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
   type ReactNode,
 } from 'react'
-import { Button, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
+
+/**
+ * Menu content is portalled to document.body, outside the plugin's scoped DOM
+ * subtree. Keep plugin-owned row layout inline so style isolation still applies.
+ */
+const MENU_ITEM_STYLE: CSSProperties = {
+  display: 'grid',
+  gap: 2,
+  minWidth: 0,
+  maxWidth: 296,
+}
+const MENU_ITEM_LABEL_STYLE: CSSProperties = {
+  fontSize: 13,
+  lineHeight: '18px',
+  color: 'var(--dsw-alias-label-primary)',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+}
+const MENU_ITEM_DESC_STYLE: CSSProperties = {
+  display: '-webkit-box',
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+  overflowWrap: 'anywhere',
+  fontSize: 11,
+  lineHeight: '16px',
+  color: 'var(--dsw-alias-label-tertiary)',
+}
 
 /**
  * The dropdown chevron.
@@ -40,7 +71,7 @@ import { Button, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
  * stroke uses `currentColor`, so the token-based `.sss-select-chevron` colour
  * still applies.
  */
-function ChevronDown({ className }: { className?: string }): JSX.Element {
+function ChevronDown({ className }: { className?: string }): ReactElement {
   return (
     <svg
       className={className}
@@ -85,7 +116,7 @@ export function DshSelect<T extends string>({
   disabled = false,
   ariaLabel,
   className,
-}: DshSelectProps<T>): JSX.Element {
+}: DshSelectProps<T>): ReactElement {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   // Identifies THIS select's rows. `portal` renders the list into
@@ -97,7 +128,9 @@ export function DshSelect<T extends string>({
   /** The enabled rows of this select's own menu, in DOM order. */
   const ownItems = useCallback((): HTMLButtonElement[] => {
     const marks = Array.from(
-      document.querySelectorAll<HTMLElement>(`[data-shell-selector-item="${menuId}"]`),
+      (rootRef.current?.ownerDocument ?? document).querySelectorAll<HTMLElement>(
+        `[data-shell-selector-item="${menuId}"]`,
+      ),
     )
     const rows: HTMLButtonElement[] = []
     for (const mark of marks) {
@@ -116,35 +149,10 @@ export function DshSelect<T extends string>({
     [ownItems],
   )
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') {
-        return
-      }
-      const items = ownItems()
-      if (items.length === 0) return
-      // Only steer when focus is on our trigger or inside our own menu.
-      const active = document.activeElement
-      const ours =
-        items.some((item) => item === active) ||
-        (active !== null && rootRef.current?.contains(active) === true)
-      if (!ours) return
-      event.preventDefault()
-      const current = items.findIndex((item) => item === active)
-      let next: number
-      if (event.key === 'Home') next = 0
-      else if (event.key === 'End') next = items.length - 1
-      else if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length
-      else next = current <= 0 ? items.length - 1 : current - 1
-      focusItem(next)
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open, focusItem, ownItems])
-
   // Move focus into the list once it is mounted, so the first arrow key lands on
-  // a row instead of being swallowed by the trigger.
+  // a row instead of being swallowed by the trigger. Once open, DSH 0.3 Menu
+  // owns Arrow/Home/End navigation; adding a second document listener here
+  // would advance the row twice per key press.
   const pendingFocus = useRef<number | undefined>(undefined)
   useEffect(() => {
     if (!open || pendingFocus.current === undefined) return
@@ -165,10 +173,12 @@ export function DshSelect<T extends string>({
   const items = options.map((option) => ({
     id: option.value,
     label: (
-      <span className="sss-menu-item" data-shell-selector-item={menuId}>
-        <span className="sss-menu-item-label">{option.label}</span>
+      // These class names are stable test/debug hooks; portal-owned layout is
+      // inline because the Menu list is outside the renderer's package scope.
+      <span className="sss-menu-item" style={MENU_ITEM_STYLE} data-shell-selector-item={menuId}>
+        <span className="sss-menu-item-label" style={MENU_ITEM_LABEL_STYLE}>{option.label}</span>
         {option.description === undefined ? null : (
-          <span className="sss-menu-item-desc">{option.description}</span>
+          <span className="sss-menu-item-desc" style={MENU_ITEM_DESC_STYLE}>{option.description}</span>
         )}
       </span>
     ),

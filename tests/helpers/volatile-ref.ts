@@ -24,6 +24,29 @@ export function volatileRef(value: unknown): unknown {
   return Object.freeze({ get: () => value, [VOLATILE_WRITE]: () => {} })
 }
 
+/** A reference whose backing value can change without re-entering `apply()`. */
+export interface MutableVolatileRef {
+  /** The reference object the Loader hands to the plugin. */
+  readonly ref: unknown
+  /** Simulate a Loader `_commitVolatile()` write to this reference. */
+  set(value: unknown): void
+}
+
+/** Build a mutable volatile reference for a volatile-only update test. */
+export function mutableVolatileRef(initial: unknown): MutableVolatileRef {
+  let value = initial
+  const ref = Object.freeze({
+    get: () => value,
+    [VOLATILE_WRITE]: () => {},
+  })
+  return {
+    ref,
+    set(next: unknown): void {
+      value = next
+    },
+  }
+}
+
 /** A reference with no readable value — how schemastery reports an absent field. */
 export function volatileRefWithoutReader(): unknown {
   return Object.freeze({ [VOLATILE_WRITE]: () => {} })

@@ -11,6 +11,14 @@ Choose which shell interpreter DeepSeek Harness runs commands with —
 | Install | `dsh plugin add github:AnthonyandNancy/dsh-shell-selector` — or the release tarball, `dsh plugin add dsh-shell-selector-0.2.4.tgz` |
 | License | MIT |
 
+> **Compatibility:** verified against **DSH 0.3.0-rc.1** with Node.js
+> `^24.22.3 || >=26.13.1`, Cordis 4.2, and the host's React 19.3 client line.
+> Stable DSH 0.3 is not claimed until a stable runtime is tested.
+>
+> PTC roots expose only their `run_code` program entry through the public tool
+> registry; their private SDK shell bindings are not queryable. Shell Selector
+> therefore does not infer or rewrite PTC shell capability.
+
 > **Restart requirement** — Changing the Shell interpreter does **not** hot-swap
 > the running process. Your choice is saved immediately and takes effect the
 > next time DeepSeek Harness starts. The Settings page always shows both
@@ -176,7 +184,8 @@ npm pack --dry-run
   CI fails when the committed artifact no longer matches `src/`.
   `prepack` stays for `npm pack`.
 - `scripts/build-client.mjs` bundles the browser client into
-  `lib/client.js` (the DSH Web module-loader format).
+  `lib/client.js` (the DSH Web module-loader format, including renderer-scoped
+  stylesheet metadata).
 - `tests/expressions.test.ts` evaluates the boot expressions against a
   fabricated environment and asserts they agree with `src/resolver.ts`.
 - `tests/detector.test.ts` covers Git Bash discovery, WSL rejection, probe
@@ -189,11 +198,12 @@ npm pack --dry-run
 - `tests/agent-install.test.ts` covers the lifecycle wiring and the
   prompt-assembly barrier.
 - `tests/client/*` covers the DSH-native Select (including menu placement and
-  scoped keyboard navigation) and the Settings page layout.
+  scoped keyboard navigation), React 19 types, real 0.3 primitives, renderer
+  stylesheet metadata, and the Settings page layout.
 
-`src/compat/rc6-agent.ts` and `src/compat/settings-surface.ts` are the only
-modules that speak to DSH internals; every assumption lives there with the
-observation that justifies it.
+`src/compat/rc6-agent.ts`, `src/compat/settings-surface.ts`, and
+`src/compat/executor-probe.ts` isolate the DSH host ABI assumptions; the client
+bundler isolates the Web module-loader and stylesheet-registration contract.
 
 ## Security notes
 

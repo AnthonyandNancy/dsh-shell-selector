@@ -9,8 +9,8 @@
  * @module dsh-shell-selector/client/page
  */
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { DshSelect } from './DshSelect.js'
 import type { ShellSelectorController } from './controller.js'
 import type { EnLocaleKey } from './locale/en-US.js'
@@ -71,7 +71,7 @@ function nextKindOf(configured: { mode: ShellSelectorMode; shell?: ShellId }, sn
   return snapshot.platform === 'win32' ? 'pwsh' : 'bash'
 }
 
-export function ShellSelectorPage({ controller, t }: ShellSelectorPageProps): JSX.Element {
+export function ShellSelectorPage({ controller, t }: ShellSelectorPageProps): ReactElement {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot)
   const snapshot = state.snapshot
   const [draft, setDraft] = useState<Draft | undefined>(undefined)

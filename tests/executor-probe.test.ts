@@ -41,6 +41,63 @@ function ctxWith(shell: unknown): Context {
 }
 
 describe('detectComposedShell', () => {
+  it('reports bash from metadata even when the provider class is unknown', () => {
+    const shell = {
+      constructor: { name: 'OpaqueExecutor' },
+      program: { dialect: 'bash', executable: '/bin/bash' },
+    }
+    expect(detectComposedShell(ctxWith(shell))).toBe('bash')
+  })
+
+  it('reports pwsh from metadata even when the provider class is unknown', () => {
+    const shell = {
+      constructor: { name: 'OpaqueExecutor' },
+      program: { dialect: 'pwsh', executable: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' },
+    }
+    expect(detectComposedShell(ctxWith(shell))).toBe('pwsh')
+  })
+
+  it('reports powershell from metadata when the executable is powershell.exe', () => {
+    const shell = {
+      constructor: { name: 'OpaqueExecutor' },
+      program: {
+        dialect: 'pwsh',
+        executable: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+      },
+    }
+    expect(detectComposedShell(ctxWith(shell))).toBe('powershell')
+  })
+
+  it('prefers program metadata over a recognised legacy class name', () => {
+    const shell = {
+      constructor: { name: 'SandboxBashExecutor' },
+      program: { dialect: 'pwsh', executable: 'pwsh.exe' },
+    }
+    expect(detectComposedShell(ctxWith(shell))).toBe('pwsh')
+  })
+
+  it('falls back to the legacy class name when the program getter throws', () => {
+    class SandboxBashExecutor {
+      get program(): never {
+        throw new Error('cannot resolve program')
+      }
+    }
+    expect(detectComposedShell(ctxWith(new SandboxBashExecutor()))).toBe('bash')
+  })
+
+  it('keeps a metadata pwsh executor when its executable getter throws', () => {
+    const shell = {
+      constructor: { name: 'OpaqueExecutor' },
+      program: {
+        dialect: 'pwsh',
+        get executable(): string {
+          throw new Error('cannot resolve executable')
+        },
+      },
+    }
+    expect(detectComposedShell(ctxWith(shell))).toBe('pwsh')
+  })
+
   it('reports bash for the bash executor', () => {
     expect(detectComposedShell(ctxWith(new SandboxBashExecutor()))).toBe('bash')
   })

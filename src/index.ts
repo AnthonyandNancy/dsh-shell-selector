@@ -206,7 +206,7 @@ function prepareBashPath(platform: string, activeKind: ShellId): void {
 export function apply(ctx: Context, rawConfig?: unknown): () => void {
   const pluginVersion = readPluginVersion()
   const platform = process.platform
-  const configured = configFromEntry(rawConfig)
+  const configuredAtBoot = configFromEntry(rawConfig)
   const detection = new DetectionCache(platform)
 
   // What the host composed, when it is already visible. On a healthy install it
@@ -214,7 +214,7 @@ export function apply(ctx: Context, rawConfig?: unknown): () => void {
   // first apply runs before `ctx.shell` exists. The configured decision is then
   // the only available answer, and the observation below corrects it.
   const composed = detectComposedShell(ctx)
-  bootFacts ??= captureBootFacts(platform, configured, detection, composed)
+  bootFacts ??= captureBootFacts(platform, configuredAtBoot, detection, composed)
   upgradeBootFacts(platform, composed)
   const facts = bootFacts
 
@@ -281,9 +281,10 @@ export function apply(ctx: Context, rawConfig?: unknown): () => void {
     snapshot: () => bootFacts?.snapshot ?? facts.snapshot,
     snapshotDecision: () => bootFacts?.decision ?? facts.decision,
     settings: {
-      // The live value is the row the Loader last resolved for THIS fiber; a
-      // save reconciles the entry and re-enters apply() with the new value.
-      get: () => configured,
+      // 0.3 volatile-only updates mutate the Loader-owned references and do
+      // not re-enter apply(). Read the current values through rawConfig on
+      // every request; `configuredAtBoot` remains only the frozen boot fact.
+      get: () => configFromEntry(rawConfig),
       replace: async (section, expectedRevision) => {
         if (settings === undefined) throw new Error('the settings service is not composed')
         await settings.replace(SHELL_SELECTOR_ENTRY_ID, section, expectedRevision)

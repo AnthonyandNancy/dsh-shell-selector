@@ -9,8 +9,8 @@
  * with the empirical observation that justifies it. When a DSH release changes
  * an interface, this file is the only one that moves.
  *
- * Verified against `@deepseek-ai/dsh-app-boot@0.2.2-rc.1` in the installed
- * tree, with 0.1.7-rc.1 behaviour kept where the two agree.
+ * Verified against `@deepseek-ai/dsh-app-boot@0.3.0-rc.1` in the installed
+ * tree, with the 0.2.2-rc.1 behaviour kept as a legacy fallback.
  *
  * ## The 0.2.2-rc.1 prompt-assembly change
  *
@@ -84,13 +84,13 @@ export interface Rc6ToolPlugin {
     inject?: unknown;
     apply(ctx: Context, config?: unknown): unknown;
 }
-/** One tool as the registry stores it (`tools.view().visible` values). */
+/** One tool as the legacy registry stores it (`tools.view().visible` values). */
 export interface Rc6ToolDefinition {
     name: string;
     description: string;
     parameters: unknown;
 }
-/** The result of `tools.view(scope)`. */
+/** The result of the legacy `tools.view(scope)`. */
 export interface Rc6ToolView {
     /** Tools this scope resolves, after every layer's restrictions. */
     visible: Map<string, Rc6ToolDefinition>;
@@ -104,21 +104,24 @@ export interface Rc6ToolView {
     /** Names `tools.restrict()` will accept — INHERITED contributions only. */
     restrictableNames: Set<string>;
 }
-/**
- * The `ctx.tools` service, narrowed to what this plugin uses.
- *
- * `restrict()` is scope-only: it throws when called on an unscoped context, and
- * it refuses names outside `view(scope).restrictableNames` — notably a tool the
- * SAME scope registered is NOT restrictable by that scope. Both behaviours are
- * load-bearing for the adaptation algorithm.
- *
- * `modeFor()` was REMOVED in 0.2.2-rc.1 (the native/PTC split became a
- * per-agent tool-executor plugin). Nothing in the current surface replaces it
- * with the same meaning, so the optional member stays declared for two reasons:
- * code that must ask "is this a native tool wire?" reads it when present, and
- * its absence is itself the 0.2.2 answer — the executor provider decides.
- */
-export interface Rc6ToolsService {
+/** The public DSH 0.3 tool registry surface used by this plugin. */
+export interface Dsh030ToolsService {
+    /** Resolve one root entry for a scope. */
+    get(name: string, scope?: unknown): {
+        name: string;
+    } | undefined;
+    /** List the selected root's entries for a scope. */
+    getAll(scope?: unknown): readonly {
+        name: string;
+    }[];
+    /** Apply a scoped inherited-tool restriction. */
+    restrict(filter: {
+        allow?: string[];
+        deny?: string[];
+    }): () => void;
+}
+/** The pre-0.3 registry surface retained for the 0.2 contract tests. */
+export interface LegacyRc6ToolsService {
     view(scope?: unknown): Rc6ToolView;
     restrict(filter: {
         allow?: string[];
@@ -131,6 +134,8 @@ export interface Rc6ToolsService {
     /** Removed in 0.2.2-rc.1; present on 0.1.7-rc.1 and earlier. */
     modeFor?(scope?: unknown): string;
 }
+/** Tool registry shapes accepted across the supported DSH releases. */
+export type Rc6ToolsService = Dsh030ToolsService | LegacyRc6ToolsService;
 /** A prompt section as the host accepts it. */
 export interface Rc6PromptSection {
     name: string;
@@ -206,15 +211,13 @@ export declare function visibleToolNames(tools: Rc6ToolsService, scope: unknown)
  */
 export declare function modelFacingTools(tools: Rc6ToolsService, scope: unknown): Rc6AssembledTool[] | undefined;
 /**
- * Whether the scope's tool wire is the native one.
- *
- * 0.2.2-rc.1 removed `tools.modeFor()`; the native/PTC decision became a
- * per-agent tool-executor plugin (`tools.setExecutor`). When the probe is gone
- * this reports `true`, which is the conservative answer: appending the target
- * schema to a native wire is a no-op when it is already there, and the registry
- * is authoritative anyway — the reconcile step no longer rewrites `tools`.
+ * Whether the legacy scope's tool wire carries direct tool schemas.
+ * DSH 0.3 always keeps schema reconciliation provider-owned; this helper must
+ * never authorize the old assembly rewrite on the public get/getAll surface.
  */
 export declare function isNativeToolWire(tools: Rc6ToolsService, scope: unknown): boolean;
+/** Narrow a registry to the DSH 0.3 public root surface. */
+export declare function isDsh030ToolsService(tools: Rc6ToolsService): tools is Dsh030ToolsService;
 /**
  * Mount a plugin on a context and WAIT for activation.
  *

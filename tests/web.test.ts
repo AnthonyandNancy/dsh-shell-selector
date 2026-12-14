@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apply, resetBootFacts } from '../src/index.js'
 import { ACTION_ROUTE, STATE_ROUTE } from '../src/web.js'
-import { volatileRef } from './helpers/volatile-ref.js'
+import { mutableVolatileRef, volatileRef } from './helpers/volatile-ref.js'
 
 interface Route {
   kind: string
@@ -203,5 +203,26 @@ describe('host settings surface', () => {
     expect(value?.['settingsRevision']).toBe(7)
     expect(value?.['configured']).toEqual({ mode: 'explicit', shell: 'pwsh' })
     expect((value?.['active'] as { mode: string }).mode).toBe('explicit')
+  })
+
+  it('sees a volatile-only write on a fresh GET without re-entering apply()', async () => {
+    const host = createHost({ revision: 9 })
+    const mode = mutableVolatileRef('explicit')
+    const shell = mutableVolatileRef('bash')
+    apply(host.ctx as unknown as Context, { mode: mode.ref, shell: shell.ref })
+
+    // DSH 0.3 `_commitVolatile()` updates the Loader-owned references in place
+    // and does not re-run apply(). This is the exact lifecycle change.
+    mode.set('fallback')
+    shell.set(undefined)
+
+    const { res, record } = createResponse()
+    await host.routes.get(STATE_ROUTE)?.handler(getRequest(), res)
+
+    const value = bodyOf(record).value
+    expect(record.status).toBe(200)
+    expect(value?.['configured']).toEqual({ mode: 'fallback' })
+    // Boot facts stay frozen even though the live configured row changed.
+    expect(value?.['active']).toMatchObject({ mode: 'explicit', shell: 'bash' })
   })
 })

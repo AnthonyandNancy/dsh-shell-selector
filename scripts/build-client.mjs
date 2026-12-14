@@ -1,9 +1,10 @@
 /**
  * Wrap the TypeScript-compiled client modules into the browser bundle format
  * the DSH Web runtime loads: `window.__ModuleLoader__.load({ id, factory
- * (require) { ... } })`. Package imports (`react`, `@deepseek-ai/...`) stay on
- * the runtime-provided `require`; local modules route through a private
- * module table. Mirrors the approach of `dsh-vision-cloud`.
+ * (require) { ... }, meta() { ... } })`. The meta producer exposes CSS to the
+ * renderer so style isolation can scope it. Package imports (`react`,
+ * `@deepseek-ai/...`) stay on the runtime-provided `require`; local modules
+ * route through a private module table.
  */
 
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -13,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(fileURLToPath(new URL('../package.json', import.meta.url)))
 const compiledRoot = join(root, '.client-build')
 const outputPath = join(root, 'lib', 'client.js')
+const stylesheetPath = join(root, 'src', 'client', 'styles.css')
 
 /**
  * Collect every compiled `.js` file, descending into subdirectories. tsc
@@ -38,6 +40,7 @@ async function listCompiled() {
 }
 
 const compiledFiles = await listCompiled()
+const clientCss = await readFile(stylesheetPath, 'utf8')
 
 const lines = []
 let outputLine = 0
@@ -55,6 +58,9 @@ for (const filename of compiledFiles) {
   const compiledPath = join(compiledRoot, filename)
   const source = (await readFile(compiledPath, 'utf8'))
     .replace(/\n?\/\/# sourceMappingURL=.*$/u, '')
+    // TypeScript preserves a trailing space before a wrapped JSX attribute.
+    // It carries no token position, so strip it to keep generated diffs clean.
+    .replace(/[ \t]+$/gmu, '')
     // Keep host package imports on `require`, but route compiler-emitted local
     // CommonJS imports through the private module table. `__load_` has the
     // same width as `require`, so the sectioned source maps remain aligned.
@@ -81,7 +87,9 @@ for (const line of [
   '  __modules[id](module, module.exports, require, function(request) { var resolved = __resolve(id, request); return __modules[resolved] === undefined ? require(request) : __load(resolved); });',
   '  return module.exports;',
   '}',
-  'return __load("./index.js"); } });',
+  'return __load("./index.js"); },',
+  `meta: () => ({ stylesheets: { "src/client/styles.css": { text: () => ${JSON.stringify(clientCss)} } } }),`,
+  '});',
   '//# sourceMappingURL=client.js.map',
   '',
 ]) push(line)

@@ -40,6 +40,7 @@ import {
   SHELL_TOOL_PACKAGE,
   agentScope,
   importShellToolPlugin,
+  isDsh030ToolsService,
   isNativeToolWire,
   isToolRestrictable,
   isToolVisible,
@@ -441,6 +442,11 @@ export function reconcileAssembly(
   const sections = Array.isArray(assembly.sections)
     ? assembly.sections.filter((section) => section.name !== oppositeSection)
     : assembly.sections
+
+  // DSH 0.3 attaches provider-owned tool schemas after the waterfall. Keep any
+  // incoming field opaque here: the selector only owns the opposite guidance
+  // section and must never filter or fabricate the provider's tool list.
+  if (isDsh030ToolsService(tools)) return { ...assembly, sections }
 
   // 0.2.2-rc.1: `tools` is attached AFTER this waterfall, so it is absent here.
   // The registry is authoritative and already restricted; correct the snapshot
