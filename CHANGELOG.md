@@ -2,6 +2,23 @@
 
 All notable changes to `dsh-shell-selector` are documented in this file.
 
+## [0.2.5] — unreleased
+
+### DSH 0.3.0-rc.2 compatibility
+
+- **DSH 0.3.0-rc.2 accepts the bundle again.** The nine `@deepseek-ai/dsh-*`
+  peers declared exact `0.3.0-rc.1`, so the host compatibility verdict
+  (`semver.satisfies(runtimeVersion, range, { includePrerelease: true })`)
+  rejected `0.3.0-rc.2` at plugin-manager install/update and app-boot
+  composition preflight. Every DSH peer now declares
+  `0.3.0-rc.1 || 0.3.0-rc.2`, retaining the verified rc.1 runtime and
+  admitting the current rc.2 runtime; stable 0.3 remains unclaimed.
+- No `src/`, `lib/`, or `cordis.patch.yml` change was needed: the 0.3 public
+  contracts this plugin uses (scoped tool registry `get`/`getAll`/`restrict`,
+  system-prompt section order and waterfall assembly, executor `program`
+  metadata, settings, Web server, official shell tool plugins, and client
+  primitives/slots) are unchanged in `0.3.0-rc.2`.
+
 ## [0.2.4] — unreleased
 
 ### DSH 0.3.0-rc.1 compatibility
