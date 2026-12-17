@@ -2,6 +2,21 @@
 
 All notable changes to `dsh-shell-selector` are documented in this file.
 
+## [0.2.6] — unreleased
+
+### DSH version compatibility range
+
+- **DSH 0.3.0-rc.3 is accepted again, without an upper DSH cap.** The nine
+  `@deepseek-ai/dsh-*` peers still listed `0.3.0-rc.1 || 0.3.0-rc.2`, so the
+  host compatibility verdict rejected `0.3.0-rc.3` at plugin-manager
+  install/update and app-boot composition preflight. Every DSH peer now
+  declares `>=0.2.0-rc.1`, keeping DSH 0.2.0-rc.1 inside the declared range
+  and admitting rc.3 and later versions.
+- No `src/`, `lib/`, or `cordis.patch.yml` change was needed: the DSH
+  0.3.0-rc.3 public contracts used by this plugin are unchanged.
+- Future DSH releases now pass the manifest gate by design; runtime API
+  compatibility must still be validated when a new DSH release is used.
+
 ## [0.2.5] — unreleased
 
 ### DSH 0.3.0-rc.2 compatibility

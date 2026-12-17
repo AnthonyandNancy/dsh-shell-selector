@@ -8,13 +8,12 @@ Choose which shell interpreter DeepSeek Harness runs commands with —
 |---|---|
 | Host | Windows / macOS / Linux |
 | Client | Web (Settings → **Shell Interpreter** tab) |
-| Install | `dsh plugin add github:AnthonyandNancy/dsh-shell-selector` — or the release tarball, `dsh plugin add dsh-shell-selector-0.2.5.tgz` |
+| Install | `dsh plugin add github:AnthonyandNancy/dsh-shell-selector` — or the release tarball, `dsh plugin add dsh-shell-selector-0.2.6.tgz` |
 | License | MIT |
 
-> **Compatibility:** verified against **DSH 0.3.0-rc.2**, with
-> **0.3.0-rc.1** still accepted, on Node.js `^24.22.3 || >=26.13.1`,
-> Cordis 4.2, and the host's React 19.3 client line. Stable DSH 0.3 is not
-> claimed until a stable runtime is tested.
+> **Compatibility:** DSH `>=0.2.0-rc.1` (no upper DSH limit), verified against
+> **DSH 0.3.0-rc.3**, on Node.js `^24.22.3 || >=26.13.1`, Cordis 4.2, and the
+> host's React 19.3 client line.
 >
 > PTC roots expose only their `run_code` program entry through the public tool
 > registry; their private SDK shell bindings are not queryable. Shell Selector

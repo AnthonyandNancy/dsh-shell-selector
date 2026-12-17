@@ -8,12 +8,12 @@
 |---|---|
 | Host | Windows / macOS / Linux |
 | Client | Web（设置 → **Shell 解析器** 标签页） |
-| 安装 | `dsh plugin add github:AnthonyandNancy/dsh-shell-selector`——或发布产物 `dsh plugin add dsh-shell-selector-0.2.5.tgz` |
+| 安装 | `dsh plugin add github:AnthonyandNancy/dsh-shell-selector`——或发布产物 `dsh plugin add dsh-shell-selector-0.2.6.tgz` |
 | License | MIT |
 
-> **兼容性：** 已验证 **DSH 0.3.0-rc.2**，同时继续接受 **0.3.0-rc.1**；
-> 要求 Node.js `^24.22.3 || >=26.13.1`、Cordis 4.2，以及宿主提供的
-> React 19.3 client 线。在稳定版 DSH 0.3 完成测试前，不宣称支持 stable 0.3。
+> **兼容性：** 要求 DSH `>=0.2.0-rc.1`（不设 DSH 上限），已在 **DSH 0.3.0-rc.3**
+> 上验证；要求 Node.js `^24.22.3 || >=26.13.1`、Cordis 4.2，以及宿主提供的
+> React 19.3 client 线。
 >
 > PTC root 的公共工具注册表只暴露 `run_code` program entry，私有 SDK shell
 > bindings 不可查询；因此 Shell Selector 不会推断或改写 PTC shell 能力。
